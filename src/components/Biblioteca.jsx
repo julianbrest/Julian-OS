@@ -157,7 +157,7 @@ export default function Biblioteca() {
 
       {/* Add Form */}
       {showForm && (
-        <div className="bg-surface rounded-xl p-5 border border-border mb-6 space-y-4">
+        <div className="bg-surface rounded-xl p-5 border border-border/50 mb-6 space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <input value={newItem.title} onChange={e => setNewItem({...newItem, title: e.target.value})}
               placeholder="Título..."

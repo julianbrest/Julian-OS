@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DollarSign, Plus, X, TrendingUp, Wallet, Clock } from 'lucide-react'
+import { DollarSign, Plus, X, TrendingUp, Wallet, Clock, ChevronDown, ChevronUp, BarChart2, Pencil } from 'lucide-react'
 
 const useLS = (key, def) => {
   const [val, setVal] = useState(() => {
@@ -12,20 +12,15 @@ const useLS = (key, def) => {
 const TODAY = new Date().toISOString().split('T')[0]
 const THIS_MONTH = TODAY.slice(0, 7)
 
+const MONTHS_ES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+
+const TRACKER_YEARS = [2023, 2024, 2025, 2026]
+
 function monthLabel(m) {
   const [y, mo] = m.split('-')
   return new Date(Number(y), Number(mo) - 1, 1)
     .toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })
-}
-
-function nextMonths(n) {
-  const result = []
-  for (let i = 1; i <= n; i++) {
-    const d = new Date()
-    d.setMonth(d.getMonth() + i)
-    result.push(d.toISOString().slice(0, 7))
-  }
-  return result
 }
 
 function SectionHeader({ icon: Icon, title, sub }) {
@@ -54,11 +49,10 @@ function readLS(key, def) {
 }
 
 export default function Dinero() {
-  // ── Block 1: Dinero en Cuenta ──
+  // ── Balance ──
   const [balanceStr, setBalanceStr] = useLS('dinero_balance', '0')
   const [balanceInput, setBalanceInput] = useState(balanceStr)
   const [lastUpdated, setLastUpdated] = useLS('dinero_last_updated', null)
-
   const balance = Number(balanceStr) || 0
 
   const saveBalance = () => {
@@ -67,11 +61,10 @@ export default function Dinero() {
     setLastUpdated(new Date().toISOString())
   }
 
-  // ── Block 4: Por Cobrar ──
+  // ── Por Cobrar ──
   const [porCobrar, setPorCobrar] = useLS('dinero_por_cobrar', [])
   const [newPC, setNewPC] = useState({ clientName: '', amount: '', expectedDate: '' })
   const [showPCForm, setShowPCForm] = useState(false)
-
   const pendingPC = porCobrar.filter(p => !p.paid)
   const saldoProyectado = balance + pendingPC.reduce((s, p) => s + Number(p.amount || 0), 0)
 
@@ -81,27 +74,52 @@ export default function Dinero() {
     setNewPC({ clientName: '', amount: '', expectedDate: '' })
     setShowPCForm(false)
   }
-
-  const togglePCPaid = (id) => {
-    setPorCobrar(porCobrar.map(p => p.id === id ? { ...p, paid: !p.paid } : p))
-  }
-
+  const togglePCPaid = (id) => setPorCobrar(porCobrar.map(p => p.id === id ? { ...p, paid: !p.paid } : p))
   const removePC = (id) => setPorCobrar(porCobrar.filter(p => p.id !== id))
 
-  // ── Block 5: Metas de Ingresos ──
-  const [metas, setMetas] = useLS('dinero_metas', {})
+  // ── Profit Tracker Anual ──
+  const [trackerData, setTrackerData] = useLS('dinero_profit_tracker', {})
+  const [expandedYear, setExpandedYear] = useState(new Date().getFullYear())
+  const [expandedMonth, setExpandedMonth] = useState(null)
 
-  const setMeta = (month, val) => setMetas({ ...metas, [month]: val })
+  const setTrackerMonth = (key, field, val) => {
+    setTrackerData({ ...trackerData, [key]: { ...(trackerData[key] || {}), [field]: val } })
+  }
 
-  // ── Read Trabajo + Coaching data ──
+  const yearTotal = (year) => {
+    let total = 0
+    for (let m = 1; m <= 12; m++) {
+      const key = `${year}-${String(m).padStart(2, '0')}`
+      total += Number((trackerData[key] && trackerData[key].amount) || 0)
+    }
+    return total
+  }
+
+  const grandTotal = TRACKER_YEARS.reduce((s, y) => s + yearTotal(y), 0)
+  const thisYearTotal = yearTotal(new Date().getFullYear())
+  const thisMonthTracker = trackerData[THIS_MONTH] ? Number(trackerData[THIS_MONTH].amount || 0) : 0
+
+  // Last 6 months from tracker for dashboard chart
+  const last6Months = []
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date()
+    d.setMonth(d.getMonth() - i)
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    last6Months.push({
+      key,
+      label: MONTHS_ES[d.getMonth()].slice(0, 3),
+      amount: Number((trackerData[key] && trackerData[key].amount) || 0)
+    })
+  }
+  const maxMonthAmount = Math.max(...last6Months.map(m => m.amount), 1)
+
+  // ── Revenue from Trabajo + Coaching ──
   const trabajoClients = readLS('trabajo_clients_v2', [])
   const coachingStudents = readLS('coaching_students', [])
 
-  // Revenue breakdown by source
   const revenueBySource = {}
   TRABAJO_SOURCES.forEach(s => { revenueBySource[s.id] = 0 })
   revenueBySource['coaching'] = 0
-
   trabajoClients.forEach(c => {
     const src = c.source || 'other'
     revenueBySource[src] = (revenueBySource[src] || 0) + Number(c.contractValue || 0)
@@ -110,11 +128,9 @@ export default function Dinero() {
     revenueBySource['coaching'] += Number(s.totalPrice || 0)
   })
 
-  // Profit breakdown by source
   const profitBySource = {}
   TRABAJO_SOURCES.forEach(s => { profitBySource[s.id] = 0 })
   profitBySource['coaching'] = 0
-
   trabajoClients.forEach(c => {
     const src = c.source || 'other'
     profitBySource[src] = (profitBySource[src] || 0) + Number(c.amountPaid || 0)
@@ -125,19 +141,10 @@ export default function Dinero() {
 
   const totalRevenue = Object.values(revenueBySource).reduce((a, b) => a + b, 0)
   const totalProfit = Object.values(profitBySource).reduce((a, b) => a + b, 0)
-
-  // Por cobrar paid items → counted in additional profit
   const paidPC = porCobrar.filter(p => p.paid).reduce((s, p) => s + Number(p.amount || 0), 0)
   const totalPCPending = pendingPC.reduce((s, p) => s + Number(p.amount || 0), 0)
 
-  // Current month meta
-  const currentMeta = Number(metas[THIS_MONTH]) || 0
-  const metaPct = currentMeta > 0 ? Math.min(Math.round((totalProfit / currentMeta) * 100), 100) : 0
-
-  const allSources = [
-    ...TRABAJO_SOURCES,
-    { id: 'coaching', label: 'Coaching' },
-  ]
+  const allSources = [...TRABAJO_SOURCES, { id: 'coaching', label: 'Coaching' }]
 
   return (
     <div className="p-6 max-w-3xl mx-auto space-y-6">
@@ -146,17 +153,63 @@ export default function Dinero() {
         <p className="text-muted text-sm mt-1">Vista financiera general</p>
       </div>
 
-      {/* ── BLOCK 1: DINERO EN CUENTA ── */}
-      <div className="bg-surface rounded-xl p-5 border border-border">
-        <SectionHeader icon={Wallet} title="Dinero en Cuenta" />
+      {/* ── DASHBOARD GENERAL ── */}
+      <div className="bg-surface rounded-xl p-5 border border-border/50">
+        <SectionHeader icon={BarChart2} title="Dashboard" sub="Resumen general de ingresos" />
 
-        {/* 1. Current balance — large */}
+        <div className="grid grid-cols-2 gap-4 mb-5">
+          <div className="bg-panel rounded-xl p-4 border border-border/50 text-center">
+            <p className="text-xs text-muted mb-1">Total ganado (histórico)</p>
+            <p className="text-2xl font-bold text-white">${grandTotal.toLocaleString()}</p>
+            <p className="text-xs text-muted mt-1">2023 – 2026</p>
+          </div>
+          <div className="bg-panel rounded-xl p-4 border border-border/50 text-center">
+            <p className="text-xs text-muted mb-1">Este mes</p>
+            <p className={`text-2xl font-bold ${thisMonthTracker > 0 ? 'text-accent' : 'text-white'}`}>
+              ${thisMonthTracker.toLocaleString()}
+            </p>
+            <p className="text-xs text-muted mt-1 capitalize">{monthLabel(THIS_MONTH)}</p>
+          </div>
+        </div>
+
+        {/* Mini bar chart */}
+        <div>
+          <p className="text-xs text-muted uppercase tracking-wider mb-3">Últimos 6 meses</p>
+          <div className="flex items-end gap-2 h-20">
+            {last6Months.map(m => {
+              const pct = maxMonthAmount > 0 ? (m.amount / maxMonthAmount) * 100 : 0
+              const isThisMonth = m.key === THIS_MONTH
+              return (
+                <div key={m.key} className="flex-1 flex flex-col items-center gap-1">
+                  <div className="w-full flex flex-col justify-end" style={{ height: 56 }}>
+                    <div
+                      className={`w-full rounded-t transition-all ${isThisMonth ? 'bg-accent' : 'bg-accent/30'}`}
+                      style={{ height: `${Math.max(pct, 3)}%` }}
+                    />
+                  </div>
+                  <span className={`text-[9px] ${isThisMonth ? 'text-accent font-medium' : 'text-muted'}`}>{m.label}</span>
+                  {m.amount > 0 && <span className="text-[8px] text-muted">${(m.amount / 1000).toFixed(0)}k</span>}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        {thisYearTotal > 0 && (
+          <div className="mt-4 pt-4 border-t border-border flex items-center justify-between">
+            <span className="text-xs text-muted">Total {new Date().getFullYear()}</span>
+            <span className="text-sm font-semibold text-white">${thisYearTotal.toLocaleString()}</span>
+          </div>
+        )}
+      </div>
+
+      {/* ── BALANCE ── */}
+      <div className="bg-surface rounded-xl p-5 border border-border/50">
+        <SectionHeader icon={Wallet} title="Dinero en Cuenta" />
         <div className="text-center mb-3">
           <p className="text-xs text-muted uppercase tracking-wider mb-1">Saldo actual</p>
           <p className="text-5xl font-bold text-white">${balance.toLocaleString()}</p>
         </div>
-
-        {/* 2. Projected balance */}
         <div className="text-center mb-5 pb-5 border-b border-border">
           <p className="text-xs text-muted mb-1">Con próximos ingresos:</p>
           <p className={`text-2xl font-semibold ${saldoProyectado > balance ? 'text-accent' : 'text-white'}`}>
@@ -168,23 +221,15 @@ export default function Dinero() {
             </p>
           )}
         </div>
-
-        {/* 3. Edit input */}
         <div className="flex gap-2 mb-3">
-          <input
-            type="number"
-            value={balanceInput}
-            onChange={e => setBalanceInput(e.target.value)}
+          <input type="number" value={balanceInput} onChange={e => setBalanceInput(e.target.value)}
             placeholder="Nuevo saldo..."
-            className="flex-1 bg-panel border border-border rounded-lg px-3 py-2.5 text-sm text-white placeholder-muted outline-none focus:border-accent/50"
-          />
+            className="flex-1 bg-panel border border-border rounded-lg px-3 py-2.5 text-sm text-white placeholder-muted outline-none focus:border-accent/50" />
           <button onClick={saveBalance}
             className="bg-accent hover:bg-accent-dim text-white px-4 py-2 rounded-lg text-sm font-medium transition-all">
             Actualizar
           </button>
         </div>
-
-        {/* 4. Last updated */}
         {lastUpdated && (
           <div className="flex items-center gap-1.5 text-xs text-muted">
             <Clock size={11} />
@@ -193,15 +238,12 @@ export default function Dinero() {
         )}
       </div>
 
-      {/* ── BLOCK 2: REVENUE (TOTAL ACORDADO) ── */}
-      <div className="bg-surface rounded-xl p-5 border border-border">
-        <SectionHeader icon={TrendingUp} title="Revenue — Total Acordado"
-          sub={`$${totalRevenue.toLocaleString()} en total`} />
-
+      {/* ── REVENUE ── */}
+      <div className="bg-surface rounded-xl p-5 border border-border/50">
+        <SectionHeader icon={TrendingUp} title="Revenue — Total Acordado" sub={`$${totalRevenue.toLocaleString()} en total`} />
         <div className="text-center mb-4">
           <p className="text-4xl font-bold text-white">${totalRevenue.toLocaleString()}</p>
         </div>
-
         <div className="space-y-2">
           {allSources.map(src => {
             const val = revenueBySource[src.id] || 0
@@ -223,18 +265,15 @@ export default function Dinero() {
         </div>
       </div>
 
-      {/* ── BLOCK 3: PROFIT (COBRADO) ── */}
-      <div className="bg-surface rounded-xl p-5 border border-border">
-        <SectionHeader icon={DollarSign} title="Profit — Cobrado"
-          sub={`$${(totalProfit + paidPC).toLocaleString()} recibido`} />
-
+      {/* ── PROFIT ── */}
+      <div className="bg-surface rounded-xl p-5 border border-border/50">
+        <SectionHeader icon={DollarSign} title="Profit — Cobrado" sub={`$${(totalProfit + paidPC).toLocaleString()} recibido`} />
         <div className="text-center mb-4">
           <p className="text-4xl font-bold text-accent">${(totalProfit + paidPC).toLocaleString()}</p>
           {paidPC > 0 && (
-            <p className="text-xs text-muted mt-1">Incluye ${paidPC.toLocaleString()} de Por Cobrar marcado como pagado</p>
+            <p className="text-xs text-muted mt-1">Incluye ${paidPC.toLocaleString()} de Por Cobrar pagado</p>
           )}
         </div>
-
         <div className="space-y-2">
           {allSources.map(src => {
             const val = profitBySource[src.id] || 0
@@ -253,21 +292,18 @@ export default function Dinero() {
               </div>
             )
           })}
-          {totalRevenue === 0 && <p className="text-muted text-xs text-center py-2">Sin datos.</p>}
         </div>
       </div>
 
-      {/* ── BLOCK 4: POR COBRAR ── */}
-      <div className="bg-surface rounded-xl p-5 border border-border">
+      {/* ── POR COBRAR ── */}
+      <div className="bg-surface rounded-xl p-5 border border-border/50">
         <div className="flex items-start justify-between mb-5">
-          <SectionHeader icon={Clock} title="Por Cobrar — Próximo Mes"
-            sub={`$${totalPCPending.toLocaleString()} pendiente`} />
+          <SectionHeader icon={Clock} title="Por Cobrar" sub={`$${totalPCPending.toLocaleString()} pendiente`} />
           <button onClick={() => setShowPCForm(!showPCForm)}
             className="bg-accent/10 hover:bg-accent/20 text-accent px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition-all flex-shrink-0">
             <Plus size={13} /> Agregar
           </button>
         </div>
-
         {showPCForm && (
           <div className="bg-panel rounded-xl p-4 border border-border mb-4 space-y-3">
             <div className="grid grid-cols-2 gap-3">
@@ -286,7 +322,6 @@ export default function Dinero() {
             </div>
           </div>
         )}
-
         <div className="space-y-2">
           {porCobrar.map(p => (
             <div key={p.id} className={`flex items-center gap-3 p-3 rounded-xl border transition-all group ${p.paid ? 'opacity-50 border-border/20' : 'bg-panel border-border/50'}`}>
@@ -315,67 +350,105 @@ export default function Dinero() {
         </div>
       </div>
 
-      {/* ── BLOCK 5: METAS DE INGRESOS ── */}
-      <div className="bg-surface rounded-xl p-5 border border-border">
-        <SectionHeader icon={TrendingUp} title="Metas de Ingresos" />
+      {/* ── PROFIT TRACKER ANUAL ── */}
+      <div className="bg-surface rounded-xl p-5 border border-border/50">
+        <SectionHeader icon={BarChart2} title="Profit Tracker Anual"
+          sub={`Total histórico: $${grandTotal.toLocaleString()}`} />
 
-        {/* Current month */}
-        <div className="mb-5 pb-5 border-b border-border">
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-sm text-white font-medium capitalize">{monthLabel(THIS_MONTH)}</p>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted">Meta:</span>
-              <input
-                type="number"
-                value={metas[THIS_MONTH] || ''}
-                onChange={e => setMeta(THIS_MONTH, e.target.value)}
-                placeholder="0"
-                className="w-24 bg-panel border border-border rounded px-2 py-1 text-xs text-white outline-none focus:border-accent/50 text-right"
-              />
-            </div>
-          </div>
-          {currentMeta > 0 && (
-            <>
-              <div className="flex justify-between text-xs mb-1.5">
-                <span className="text-muted">${totalProfit.toLocaleString()} cobrado</span>
-                <span className={metaPct >= 100 ? 'text-accent' : 'text-white'}>{metaPct}%</span>
+        <div className="space-y-3">
+          {TRACKER_YEARS.map(year => {
+            const yTotal = yearTotal(year)
+            const isExpanded = expandedYear === year
+
+            return (
+              <div key={year} className="bg-panel rounded-xl border border-border/40/40 overflow-hidden">
+                <button className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-border/20 transition-all"
+                  onClick={() => setExpandedYear(isExpanded ? null : year)}>
+                  <span className="text-sm font-semibold text-white flex-1">{year}</span>
+                  {yTotal > 0
+                    ? <span className="text-sm font-medium text-accent">${yTotal.toLocaleString()}</span>
+                    : <span className="text-xs text-muted">Sin datos</span>
+                  }
+                  {isExpanded ? <ChevronUp size={16} className="text-muted" /> : <ChevronDown size={16} className="text-muted" />}
+                </button>
+
+                {isExpanded && (
+                  <div className="border-t border-border divide-y divide-border/30">
+                    {MONTHS_ES.map((monthName, mi) => {
+                      const key = `${year}-${String(mi + 1).padStart(2, '0')}`
+                      const entry = trackerData[key] || {}
+                      const amount = Number(entry.amount || 0)
+                      const isCurrentMonth = key === THIS_MONTH
+                      const isOpen = expandedMonth === key
+
+                      return (
+                        <div key={key}>
+                          {/* Month row — click anywhere to expand notes */}
+                          <button
+                            className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-all hover:bg-border/10 ${isCurrentMonth ? 'bg-accent/5' : ''}`}
+                            onClick={() => setExpandedMonth(isOpen ? null : key)}
+                          >
+                            <span className={`text-sm w-24 flex-shrink-0 font-medium ${isCurrentMonth ? 'text-accent' : 'text-white'}`}>
+                              {monthName}
+                            </span>
+                            <span className="flex-1 text-xs text-muted text-left">
+                              {entry.notes ? entry.notes.slice(0, 40) + (entry.notes.length > 40 ? '…' : '') : 'Tocá para agregar notas'}
+                            </span>
+                            {amount > 0
+                              ? <span className="text-sm font-semibold text-accent flex-shrink-0">${amount.toLocaleString()}</span>
+                              : <span className="text-xs text-muted flex-shrink-0">$0</span>
+                            }
+                            <Pencil size={12} className={`flex-shrink-0 transition-colors ${isOpen ? 'text-accent' : 'text-muted'}`} />
+                          </button>
+
+                          {/* Expanded month editor */}
+                          {isOpen && (
+                            <div className={`px-4 pb-4 pt-2 space-y-3 ${isCurrentMonth ? 'bg-accent/5' : 'bg-surface/50'}`}>
+                              <div>
+                                <label className="text-xs text-muted block mb-1">Dinero ganado este mes ($)</label>
+                                <input
+                                  type="number"
+                                  value={entry.amount || ''}
+                                  onChange={e => setTrackerMonth(key, 'amount', e.target.value)}
+                                  placeholder="0"
+                                  className="w-full bg-panel border border-border rounded-lg px-3 py-2 text-sm text-white placeholder-muted outline-none focus:border-accent/50"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-xs text-muted block mb-1">Notas del mes</label>
+                                <textarea
+                                  value={entry.notes || ''}
+                                  onChange={e => setTrackerMonth(key, 'notes', e.target.value)}
+                                  placeholder="Clientes, proyectos, observaciones..."
+                                  rows={3}
+                                  className="w-full bg-panel border border-border rounded-lg px-3 py-2 text-sm text-white placeholder-muted outline-none resize-none focus:border-accent/50"
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+
+                    {yTotal > 0 && (
+                      <div className="flex items-center justify-between px-4 py-3">
+                        <span className="text-xs text-muted">Total {year}</span>
+                        <span className="text-sm font-semibold text-white">${yTotal.toLocaleString()}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-              <div className="w-full bg-panel rounded-full h-2">
-                <div
-                  className={`h-2 rounded-full transition-all ${metaPct >= 100 ? 'bg-accent' : 'bg-accent/60'}`}
-                  style={{ width: `${metaPct}%` }}
-                />
-              </div>
-              <p className="text-xs text-muted mt-1.5">
-                {currentMeta > totalProfit
-                  ? `Faltan $${(currentMeta - totalProfit).toLocaleString()} para la meta`
-                  : '¡Meta alcanzada!'}
-              </p>
-            </>
-          )}
+            )
+          })}
         </div>
 
-        {/* Next 3 months */}
-        <div>
-          <p className="text-xs text-muted uppercase tracking-wider mb-3">Próximos meses</p>
-          <div className="space-y-3">
-            {nextMonths(3).map(m => (
-              <div key={m} className="flex items-center gap-3 p-3 bg-panel rounded-xl border border-border/50">
-                <span className="text-sm text-white capitalize flex-1">{monthLabel(m)}</span>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted">Meta:</span>
-                  <input
-                    type="number"
-                    value={metas[m] || ''}
-                    onChange={e => setMeta(m, e.target.value)}
-                    placeholder="0"
-                    className="w-24 bg-surface border border-border rounded px-2 py-1 text-xs text-white outline-none focus:border-accent/50 text-right"
-                  />
-                </div>
-              </div>
-            ))}
+        {grandTotal > 0 && (
+          <div className="flex items-center justify-between mt-4 pt-4 border-t border-border">
+            <span className="text-sm text-muted">Gran total histórico</span>
+            <span className="text-lg font-bold text-accent">${grandTotal.toLocaleString()}</span>
           </div>
-        </div>
+        )}
       </div>
     </div>
   )

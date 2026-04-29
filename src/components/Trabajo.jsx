@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Plus, X, ChevronDown, ChevronUp, Users, Circle, CheckCircle2 } from 'lucide-react'
+import { Plus, X, ChevronDown, ChevronUp, Users, Circle, CheckCircle2, UserSearch } from 'lucide-react'
 
 const useLS = (key, def) => {
   const [val, setVal] = useState(() => {
@@ -21,6 +21,8 @@ export const TRABAJO_SOURCES = [
   { id: 'mattgray', label: 'Matt Gray' },
   { id: 'other',    label: 'Otro' },
 ]
+
+const PROSPECT_CATEGORIES = ['Coaching', 'Edición', 'Diseño', 'Contenido', 'Consultoría', 'Otro']
 
 function SectionHeader({ icon: Icon, title, sub }) {
   return (
@@ -44,6 +46,12 @@ export default function Trabajo() {
 
   const [showTaskForm, setShowTaskForm] = useState(null)
   const [newTask, setNewTask] = useState({ title: '', status: 'pending', dueDate: '' })
+
+  // Prospectos
+  const [prospectos, setProspectos] = useLS('trabajo_prospectos', [])
+  const [showProspectForm, setShowProspectForm] = useState(false)
+  const [newProspect, setNewProspect] = useState({ name: '', category: 'Coaching', prospected: false, notes: '' })
+  const [expandedProspect, setExpandedProspect] = useState(null)
 
   const totalContract = clients.reduce((s, c) => s + Number(c.contractValue || 0), 0)
   const totalPaid = clients.reduce((s, c) => s + Number(c.amountPaid || 0), 0)
@@ -71,6 +79,19 @@ export default function Trabajo() {
   const removeTask = (clientId, taskId) =>
     setClients(clients.map(c => c.id !== clientId ? c : { ...c, tasks: c.tasks.filter(t => t.id !== taskId) }))
 
+  // Prospect handlers
+  const addProspect = () => {
+    if (!newProspect.name.trim()) return
+    setProspectos([...prospectos, { ...newProspect, id: Date.now() }])
+    setNewProspect({ name: '', category: 'Coaching', prospected: false, notes: '' })
+    setShowProspectForm(false)
+  }
+  const removeProspect = (id) => setProspectos(prospectos.filter(p => p.id !== id))
+  const toggleProspected = (id) => setProspectos(prospectos.map(p => p.id === id ? { ...p, prospected: !p.prospected } : p))
+  const updateProspect = (id, field, val) => setProspectos(prospectos.map(p => p.id === id ? { ...p, [field]: val } : p))
+
+  const prospectedCount = prospectos.filter(p => p.prospected).length
+
   return (
     <div className="p-6 max-w-3xl mx-auto space-y-8">
       <div className="mb-2">
@@ -80,8 +101,8 @@ export default function Trabajo() {
         </p>
       </div>
 
-      {/* ── CLIENTS ── */}
-      <div className="bg-surface rounded-xl p-5 border border-border">
+      {/* ── CLIENTES ── */}
+      <div className="bg-surface rounded-xl p-5 border border-border/50">
         <div className="flex items-start justify-between mb-5">
           <SectionHeader icon={Users} title="Clientes" sub={`${clients.length} activos`} />
           <button onClick={() => setShowClientForm(!showClientForm)}
@@ -133,7 +154,7 @@ export default function Trabajo() {
             const sourceName = TRABAJO_SOURCES.find(s => s.id === c.source)?.label || c.source
 
             return (
-              <div key={c.id} className="bg-panel rounded-xl border border-border/50 overflow-hidden">
+              <div key={c.id} className="bg-panel rounded-xl border border-border/40/40 overflow-hidden">
                 <div className="flex items-center gap-3 p-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-0.5">
@@ -183,7 +204,6 @@ export default function Trabajo() {
                       </div>
                     )}
 
-                    {/* Tasks */}
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-xs text-muted uppercase tracking-wider">Tareas</p>
@@ -250,6 +270,112 @@ export default function Trabajo() {
             )
           })}
           {clients.length === 0 && <p className="text-muted text-sm text-center py-4">Sin clientes aún.</p>}
+        </div>
+      </div>
+
+      {/* ── PROSPECTOS ── */}
+      <div className="bg-surface rounded-xl p-5 border border-border/50">
+        <div className="flex items-start justify-between mb-5">
+          <SectionHeader icon={UserSearch} title="Prospectos"
+            sub={`${prospectos.length} en lista · ${prospectedCount} prospectados`} />
+          <button onClick={() => setShowProspectForm(!showProspectForm)}
+            className="bg-accent/10 hover:bg-accent/20 text-accent px-3 py-1.5 rounded-lg text-xs transition-all flex items-center gap-1.5 flex-shrink-0">
+            <Plus size={14} /> Agregar
+          </button>
+        </div>
+
+        {showProspectForm && (
+          <div className="bg-panel rounded-xl p-4 border border-border mb-4 space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <input value={newProspect.name} onChange={e => setNewProspect({...newProspect, name: e.target.value})}
+                placeholder="Nombre del prospecto"
+                className="bg-surface border border-border rounded-lg px-3 py-2 text-sm text-white placeholder-muted outline-none focus:border-accent/50" />
+              <select value={newProspect.category} onChange={e => setNewProspect({...newProspect, category: e.target.value})}
+                className="bg-surface border border-border rounded-lg px-3 py-2 text-sm text-white outline-none">
+                {PROSPECT_CATEGORIES.map(c => <option key={c}>{c}</option>)}
+              </select>
+            </div>
+            <textarea value={newProspect.notes} onChange={e => setNewProspect({...newProspect, notes: e.target.value})}
+              placeholder="Notas (opcional)..."
+              rows={2}
+              className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-sm text-white placeholder-muted outline-none resize-none focus:border-accent/50" />
+            <div className="flex items-center gap-3">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <div onClick={() => setNewProspect({...newProspect, prospected: !newProspect.prospected})}
+                  className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all ${newProspect.prospected ? 'bg-accent border-accent' : 'border-muted'}`}>
+                  {newProspect.prospected && <span className="text-white text-xs font-bold">✓</span>}
+                </div>
+                <span className="text-xs text-muted">Ya lo prospecté</span>
+              </label>
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button onClick={() => setShowProspectForm(false)} className="px-3 py-1.5 text-xs text-muted hover:text-white">Cancelar</button>
+              <button onClick={addProspect} className="bg-accent text-white px-4 py-1.5 rounded-lg text-xs font-medium">Guardar</button>
+            </div>
+          </div>
+        )}
+
+        <div className="space-y-2">
+          {prospectos.map(p => (
+            <div key={p.id} className="bg-panel rounded-xl border border-border/40/40 overflow-hidden">
+              <div className="flex items-center gap-3 p-3">
+                <button onClick={() => toggleProspected(p.id)}
+                  className={`w-5 h-5 rounded border-2 flex-shrink-0 flex items-center justify-center transition-all ${p.prospected ? 'bg-accent border-accent' : 'border-muted hover:border-accent'}`}>
+                  {p.prospected && <span className="text-white text-xs font-bold">✓</span>}
+                </button>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-medium text-white">{p.name}</span>
+                    <span className="text-[10px] text-muted bg-surface px-2 py-0.5 rounded">{p.category}</span>
+                    <span className={`text-[10px] px-2 py-0.5 rounded ${p.prospected ? 'bg-accent/10 text-accent' : 'bg-panel text-muted border border-border/50'}`}>
+                      {p.prospected ? 'Prospectado' : 'Sin prospectar'}
+                    </span>
+                  </div>
+                  {p.notes && <p className="text-xs text-muted mt-0.5 truncate">{p.notes}</p>}
+                </div>
+                <button onClick={() => setExpandedProspect(expandedProspect === p.id ? null : p.id)}
+                  className="text-muted hover:text-white transition-colors">
+                  {expandedProspect === p.id ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                </button>
+                <button onClick={() => removeProspect(p.id)} className="text-muted hover:text-red-400 transition-colors">
+                  <X size={13} />
+                </button>
+              </div>
+
+              {expandedProspect === p.id && (
+                <div className="border-t border-border px-4 pb-3 pt-3 space-y-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs text-muted block mb-1">Nombre</label>
+                      <input value={p.name} onChange={e => updateProspect(p.id, 'name', e.target.value)}
+                        className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-sm text-white outline-none focus:border-accent/50" />
+                    </div>
+                    <div>
+                      <label className="text-xs text-muted block mb-1">Categoría</label>
+                      <select value={p.category} onChange={e => updateProspect(p.id, 'category', e.target.value)}
+                        className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-sm text-white outline-none">
+                        {PROSPECT_CATEGORIES.map(c => <option key={c}>{c}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted block mb-1">Notas</label>
+                    <textarea value={p.notes || ''} onChange={e => updateProspect(p.id, 'notes', e.target.value)}
+                      rows={2}
+                      className="w-full bg-surface border border-border rounded-lg px-3 py-2 text-sm text-white placeholder-muted outline-none resize-none focus:border-accent/50" />
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <button onClick={() => toggleProspected(p.id)}
+                      className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all ${p.prospected ? 'bg-accent border-accent' : 'border-muted'}`}>
+                      {p.prospected && <span className="text-white text-xs font-bold">✓</span>}
+                    </button>
+                    <span className="text-xs text-muted">Ya lo prospecté</span>
+                  </label>
+                </div>
+              )}
+            </div>
+          ))}
+          {prospectos.length === 0 && <p className="text-muted text-sm text-center py-4">Sin prospectos aún.</p>}
         </div>
       </div>
     </div>
